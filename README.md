@@ -1,43 +1,65 @@
-# MatchMaker
+<div align="center">
 
-A small, production-style **real-time matchmaking** service built around **Kafka**, **Redis**, and **Node.js/TypeScript**.
+# 🎯 MatchMaker
 
-It’s intentionally opinionated and minimal: one API, one worker, one Kafka topic, clear data model.
+### Real-Time Matchmaking System with Event-Driven Architecture
+
+*A production-style demo showcasing Kafka + Redis for real-time matchmaking with proper idempotency, graceful shutdown, and scalable microservices architecture.*
+
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.5-blue?logo=typescript)](https://www.typescriptlang.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-20-green?logo=node.js)](https://nodejs.org/)
+[![Kafka](https://img.shields.io/badge/Kafka-7.5-black?logo=apache-kafka)](https://kafka.apache.org/)
+[![Redis](https://img.shields.io/badge/Redis-7-red?logo=redis)](https://redis.io/)
+[![Docker](https://img.shields.io/badge/Docker-Compose-blue?logo=docker)](https://www.docker.com/)
+
+</div>
+
+---
+
+## 🎯 Project Overview
+
+**MatchMaker** is a **real-time matchmaking system** that demonstrates production-grade event-driven architecture patterns. Built for engineers who want to see how Kafka, Redis, and microservices work together in practice.
+
+When two users swipe right on each other, they instantly match. The system uses **Kafka for event streaming**, **Redis for state management**, and implements proper **idempotency**, **graceful shutdown**, and **health checks** — the kind of patterns you'd see in real production systems.
 
 ```
-User A swipes right
-        │
-        ▼
-      Kafka  ─────────▶  Worker  ─────────▶  Redis
-   (swipes topic)      (matching)          (likes + matches)
+User A swipes right → API → Kafka → Worker → Redis → Match created! 🎉
 ```
 
 ---
 
-## Quick Start
+## ✨ What This Project Demonstrates
+
+- ✅ **Event-Driven Architecture** with Kafka for async processing
+- ✅ **Microservices** with API and Worker services
+- ✅ **Idempotency** using Redis for duplicate event prevention
+- ✅ **Graceful Shutdown** for zero-downtime deployments
+- ✅ **Health Checks** that actually check dependencies
+- ✅ **Structured Logging** with proper metadata
+- ✅ **Docker Compose** orchestration for local development
+- ✅ **TypeScript** with Zod validation and clean patterns
+
+---
+
+## 🚀 Quick Start
 
 ```bash
-# Start everything and run the smoke test
-./scripts/smoke-test.sh
+# Clone and run
+git clone https://github.com/kritinkaul/matchmaker.git
+cd matchmaker
 
-# Or manually:
-docker compose up -d --build
-curl http://localhost:3000/health
+# Start everything with the smoke test
+./scripts/smoke-test.sh
 ```
 
----
-
-## What this project shows
-
-- **Event-driven design**: HTTP API writes immutable `SwipeEvent`s to Kafka; worker reacts.
-- **Per-user ordering**: Kafka messages keyed by `userId` to keep a user’s swipes in order.
-- **Idempotent consumers**: Redis `processed:{eventId}` keys to safely handle Kafka redelivery.
-- **Simple but real matching logic**: mutual right swipes become matches.
-- **Production-ish details**: multi-stage Docker, health checks, graceful shutdown, smoke test.
+That's it! The smoke test will:
+1. Start all services (Kafka, Redis, API, Worker)
+2. Send test swipes to create a match
+3. Verify the match was created correctly
 
 ---
 
-## Architecture
+## 🏗️ Architecture
 
 ```
 ┌──────────────┐        ┌──────────────┐        ┌──────────────┐
@@ -57,50 +79,68 @@ curl http://localhost:3000/health
                         └──────────────┘        └──────────────┘
 ```
 
-### Why this architecture?
+### 💡 Design Decisions
 
-| Decision | Rationale |
-|----------|-----------|
-| **Kafka for events** | Durable, ordered delivery. Key by `userId` ensures per-user ordering. |
-| **Redis for state** | Fast reads/writes. SETs for O(1) membership checks. |
-| **Separate API & Worker** | API stays responsive. Workers scale independently. |
-| **Idempotency via Redis** | Handles Kafka redelivery after crashes. |
-
----
-
-## Data Model
-
-```
-Redis Keys:
-  likes:{userId}      SET    Users this person swiped right on
-  matches:{userId}    SET    Mutual matches
-  processed:{eventId} STRING Idempotency marker (24h TTL)
-
-Kafka:
-  Topic: swipes
-  Key: userId (partition affinity for ordering)
-  Value: SwipeEvent JSON
-```
+| Component | Why? |
+|-----------|------|
+| **Kafka** | Durable, ordered event delivery. Keyed by `userId` for per-user ordering. |
+| **Redis** | Lightning-fast state storage with SET operations for O(1) lookups. |
+| **Separate Services** | API stays responsive. Workers scale independently based on load. |
+| **Idempotency Keys** | Handles Kafka redelivery gracefully. Events processed exactly once. |
 
 ---
 
-## API
+## 📊 Data Model
 
-### `POST /swipe`
+### Redis Keys
+
+```
+likes:{userId}      → SET of users they've swiped right on
+matches:{userId}    → SET of mutual matches  
+processed:{eventId} → Idempotency marker (24h TTL)
+```
+
+### Kafka Events
+
+```
+Topic: swipes
+Key: userId (ensures ordering per user)
+Value: SwipeEvent {
+  eventId: uuid
+  ts: ISO timestamp
+  userId: string
+  targetUserId: string
+  direction: "left" | "right"
+}
+```
+
+---
+
+## 🔌 API Reference
+
+### POST `/swipe`
 
 Queue a swipe for async processing.
 
 ```bash
 curl -X POST http://localhost:3000/swipe \
   -H "Content-Type: application/json" \
-  -d '{"userId": "alice", "targetUserId": "bob", "direction": "right"}'
+  -d '{
+    "userId": "alice",
+    "targetUserId": "bob",
+    "direction": "right"
+  }'
 ```
 
+**Response:**
 ```json
-{"status": "queued", "eventId": "550e8400-e29b-41d4-a716-446655440000"}
+{
+  "status": "queued",
+  "eventId": "550e8400-e29b-41d4-a716-446655440000"
+}
 ```
 
-### `GET /users/:id/matches`
+### GET `/users/:id/matches`
 
 Get a user's matches.
 
@@ -108,13 +148,17 @@ Get a user's matches.
 curl http://localhost:3000/users/alice/matches
 ```
 
+**Response:**
 ```json
-{"userId": "alice", "matches": ["bob"]}
+{
+  "userId": "alice",
+  "matches": ["bob", "charlie"]
+}
 ```
 
-### `GET /health`
+### GET `/health`
 
-Health check. Returns 503 if Kafka/Redis are down (degraded).
+Health check with dependency status. Returns `503` if any dependency is down (useful for k8s readiness probes).
 
 ```json
 {
@@ -130,85 +174,155 @@ Health check. Returns 503 if Kafka/Redis are down (degraded).
 
 ---
 
-## Matching Logic
+## 🧠 Matching Algorithm
 
 ```
-On right swipe from A → B:
-  1. Check idempotency (skip if processed)
+On RIGHT swipe from A → B:
+  1. Check if event already processed (idempotency)
   2. Add B to likes:A
-  3. If A ∈ likes:B → create match (add to both matches sets)
-  4. Mark processed
+  3. Check if A is in likes:B (mutual check)
+  4. If mutual → create match (add to both matches sets)
+  5. Mark event as processed
 
-On left swipe:
+On LEFT swipe:
   1. Check idempotency
-  2. Mark processed (no state change)
+  2. Mark processed (no state changes needed)
 ```
 
 ---
 
-## Project Structure
+## 📁 Project Structure
 
 ```
 matchmaker/
-├── docker-compose.yml          # Local dev environment
+├── docker-compose.yml          # Orchestration (Kafka, Redis, services)
 ├── services/
-│   ├── api/                    # REST API (Express)
+│   ├── api/                    # REST API + Kafka Producer
+│   │   ├── Dockerfile          # Multi-stage build
 │   │   └── src/
-│   │       ├── index.ts        # Entry, graceful shutdown
-│   │       ├── routes.ts       # Endpoints
-│   │       ├── kafka.ts        # Producer
-│   │       └── redis.ts        # Reader
-│   └── worker/                 # Kafka consumer
+│   │       ├── index.ts        # Entry point, graceful shutdown
+│   │       ├── routes.ts       # Express endpoints
+│   │       ├── kafka.ts        # Producer with connection tracking
+│   │       ├── redis.ts        # Read operations
+│   │       ├── config.ts       # Environment config
+│   │       └── logger.ts       # Structured logging
+│   └── worker/                 # Kafka Consumer + Matching Logic
+│       ├── Dockerfile          # Multi-stage build
 │       └── src/
-│           ├── index.ts        # Entry, shutdown
+│           ├── index.ts        # Entry point, shutdown
 │           ├── consumer.ts     # Kafka consumer
-│           ├── matcher.ts      # Business logic
-│           └── redis.ts        # State writes
+│           ├── matcher.ts      # Matching business logic
+│           ├── redis.ts        # Write operations
+│           ├── config.ts       # Environment config
+│           └── logger.ts       # Structured logging
 ├── shared/
-│   └── types.ts                # Schemas, Redis keys
+│   └── types.ts                # Zod schemas, types, Redis key helpers
 └── scripts/
-    └── smoke-test.sh           # E2E test
+    └── smoke-test.sh           # End-to-end integration test
 ```
 
 ---
 
-## Development
+## 🛠️ Development
+
+### View Logs
 
 ```bash
-# Logs
+# All services
+docker compose logs -f
+
+# Specific service
 docker compose logs -f api
 docker compose logs -f worker
+```
 
-# Inspect Redis
+### Inspect Redis State
+
+```bash
 docker compose exec redis redis-cli
-> SMEMBERS likes:alice
-> SMEMBERS matches:alice
 
-# Inspect Kafka
+# Check who alice liked
+SMEMBERS likes:alice
+
+# Check alice's matches
+SMEMBERS matches:alice
+
+# Check processed events
+KEYS processed:*
+```
+
+### Inspect Kafka Messages
+
+```bash
 docker compose exec kafka kafka-console-consumer \
   --bootstrap-server localhost:9092 \
-  --topic swipes --from-beginning
+  --topic swipes \
+  --from-beginning
+```
 
-# Clean slate
+### Clean Slate
+
+```bash
+# Stop and remove everything (including volumes)
 docker compose down -v
 ```
 
 ---
 
-## Production Considerations
+## 🎓 What You'll Learn
 
-This is a demo. For production, you'd add:
+This project demonstrates patterns used in real production systems:
 
-- [ ] Multiple Kafka partitions + worker replicas
-- [ ] Dead letter queue for poison messages
-- [ ] Metrics (Prometheus) and alerting
-- [ ] Rate limiting
-- [ ] Auth (JWT, API keys)
-- [ ] User service (this demo has no user registry)
-- [ ] Push notifications on match
+- **Event Sourcing** — All state changes flow through events
+- **Idempotency** — Safe to replay events without side effects
+- **Graceful Degradation** — Health checks report partial failures
+- **Observability** — Structured logs with context
+- **Container Orchestration** — Docker Compose for local dev
+- **TypeScript Best Practices** — Strict types, Zod validation, clean code
 
 ---
 
-## License
+## 🚀 Production Considerations
 
-MIT
+This is a demo optimized for learning. For production, you'd add:
+
+- **Scalability**
+  - [ ] Multiple Kafka partitions
+  - [ ] Worker replicas with consumer group balancing
+  - [ ] Redis cluster for high availability
+
+- **Reliability**
+  - [ ] Dead letter queue for poison messages
+  - [ ] Circuit breakers for external dependencies
+  - [ ] Distributed tracing (OpenTelemetry)
+
+- **Security**
+  - [ ] API authentication (JWT, OAuth)
+  - [ ] Rate limiting per user
+  - [ ] TLS for all connections
+
+- **Monitoring**
+  - [ ] Prometheus metrics
+  - [ ] Grafana dashboards
+  - [ ] Alert manager
+
+- **Features**
+  - [ ] User service with profiles
+  - [ ] Push notifications on match
+  - [ ] WebSocket for real-time updates
+
+---
+
+## 📝 License
+
+MIT © [Kritin Kaul](https://github.com/kritinkaul)
+
+---
+
+<div align="center">
+
+**Built with ❤️ by [Kritin Kaul](https://github.com/kritinkaul)**
+
+If you found this helpful, give it a ⭐️!
+
+</div>
