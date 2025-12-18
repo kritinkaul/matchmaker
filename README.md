@@ -1,10 +1,18 @@
 # MatchMaker
 
-Real-time matchmaking system using **Kafka** + **Redis** with event-driven architecture.
+A small, production-style **real-time matchmaking** service built around **Kafka**, **Redis**, and **Node.js/TypeScript**.
+
+It’s intentionally opinionated and minimal: one API, one worker, one Kafka topic, clear data model.
 
 ```
-User A swipes right → Kafka → Worker checks Redis → Match? → Update state
+User A swipes right
+        │
+        ▼
+      Kafka  ─────────▶  Worker  ─────────▶  Redis
+   (swipes topic)      (matching)          (likes + matches)
 ```
+
+---
 
 ## Quick Start
 
@@ -16,6 +24,18 @@ User A swipes right → Kafka → Worker checks Redis → Match? → Update stat
 docker compose up -d --build
 curl http://localhost:3000/health
 ```
+
+---
+
+## What this project shows
+
+- **Event-driven design**: HTTP API writes immutable `SwipeEvent`s to Kafka; worker reacts.
+- **Per-user ordering**: Kafka messages keyed by `userId` to keep a user’s swipes in order.
+- **Idempotent consumers**: Redis `processed:{eventId}` keys to safely handle Kafka redelivery.
+- **Simple but real matching logic**: mutual right swipes become matches.
+- **Production-ish details**: multi-stage Docker, health checks, graceful shutdown, smoke test.
+
+---
 
 ## Architecture
 
@@ -46,6 +66,8 @@ curl http://localhost:3000/health
 | **Separate API & Worker** | API stays responsive. Workers scale independently. |
 | **Idempotency via Redis** | Handles Kafka redelivery after crashes. |
 
+---
+
 ## Data Model
 
 ```
@@ -59,6 +81,8 @@ Kafka:
   Key: userId (partition affinity for ordering)
   Value: SwipeEvent JSON
 ```
+
+---
 
 ## API
 
@@ -90,7 +114,7 @@ curl http://localhost:3000/users/alice/matches
 
 ### `GET /health`
 
-Health check. Returns 503 if Kafka/Redis are down.
+Health check. Returns 503 if Kafka/Redis are down (degraded).
 
 ```json
 {
@@ -103,6 +127,8 @@ Health check. Returns 503 if Kafka/Redis are down.
   }
 }
 ```
+
+---
 
 ## Matching Logic
 
@@ -117,6 +143,8 @@ On left swipe:
   1. Check idempotency
   2. Mark processed (no state change)
 ```
+
+---
 
 ## Project Structure
 
@@ -142,6 +170,8 @@ matchmaker/
     └── smoke-test.sh           # E2E test
 ```
 
+---
+
 ## Development
 
 ```bash
@@ -163,6 +193,8 @@ docker compose exec kafka kafka-console-consumer \
 docker compose down -v
 ```
 
+---
+
 ## Production Considerations
 
 This is a demo. For production, you'd add:
@@ -174,6 +206,8 @@ This is a demo. For production, you'd add:
 - [ ] Auth (JWT, API keys)
 - [ ] User service (this demo has no user registry)
 - [ ] Push notifications on match
+
+---
 
 ## License
 
