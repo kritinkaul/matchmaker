@@ -1,0 +1,14 @@
+{
+  "name": "@matchmaker/shared",
+  "version": "1.0.0",
+  "main": "types.ts",
+  "types": "types.ts",
+  "dependencies": {
+    "uuid": "^9.0.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/uuid": "^9.0.8"
+  }
+}
+
